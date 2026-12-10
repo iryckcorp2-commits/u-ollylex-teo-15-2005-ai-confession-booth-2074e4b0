@@ -1,0 +1,49 @@
+name: Submit to make.fun
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Download kit
+        # Kit tarball pinned by sha256 (b99909b3...); the site kit can change
+        # between download and submit, so the pin below must match the
+        # tarball downloaded here, not an older entry's kit.
+        run: |
+          curl -fsSL -o kit.tar.gz https://make.fun/c/u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0/kit
+          echo "b99909b32045d09cd42e24b4bd63773f5775129675782bc70b895fa82683c24a  kit.tar.gz" | sha256sum -c -
+          tar xzf kit.tar.gz
+      - name: Write wallet keypair
+        env:
+          MAKEFUN_WALLET_JSON: ${{ secrets.MAKEFUN_WALLET_JSON }}
+        run: |
+          printf '%s' "$MAKEFUN_WALLET_JSON" > wallet.json
+          chmod 600 wallet.json
+      - name: Run entry locally
+        run: |
+          python3 main.py
+          python3 -c "d=open('output/entry.txt',encoding='utf-8').read(); assert 1 <= len(d) <= 200, len(d); print('entry.txt:', len(d), 'characters')"
+      - name: Bundle transcripts
+        run: |
+          node u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0-kit/cli/makefun.mjs bundle --repo . --out transcripts.tar.gz --no-discover --no-family --session .makefun/session.jsonl --parent-session .makefun/parent-session.jsonl --prompt-file .makefun/prompt.txt --prompt-origin scheduled --prompt-via "lapor-progress-bug-bounty-3jam" --muse-usage .makefun/muse-usage.jsonl --system-prompt .makefun/system-prompt.md --instructions none --mcp none --harness muse-app --provider ipnext --model ipnext/avocado-5.17-v2 --effort default
+      - name: Check
+        run: |
+          node u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0-kit/cli/makefun.mjs check --kit u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0-kit --repo . --commit "$GITHUB_SHA" --transcripts transcripts.tar.gz
+      - name: Submit
+        env:
+          MAKEFUN_API_KEY: ${{ secrets.MAKEFUN_API_KEY }}
+        run: |
+          node u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0-kit/cli/makefun.mjs submit --competition u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0 --repo-url https://github.com/iryckcorp2-commits/u-ollylex-teo-15-2005-ai-confession-booth-2074e4b0 --commit "$GITHUB_SHA" --title "AI Confession Booth" --bundle transcripts.tar.gz --keypair wallet.json
+      - name: Remove wallet keypair
+        if: always()
+        run: rm -f wallet.json

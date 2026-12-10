@@ -1,0 +1,5 @@
+output/
+transcripts.tar.gz
+wallet.json
+kit.tar.gz
+__pycache__/
